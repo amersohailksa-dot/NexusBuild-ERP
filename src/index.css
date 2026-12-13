@@ -1,0 +1,431 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root,
+[data-erp-theme="aurora_rainbow"] {
+  --erp-prism: linear-gradient(90deg, #2563eb 0%, #06b6d4 24%, #10b981 48%, #7c3aed 74%, #d946ef 100%);
+  --erp-accent: #2563eb;
+  --erp-canvas-bg: #eef5ff;
+  --erp-scroll-track: #e0e7ff;
+  --erp-scroll-thumb: #818cf8;
+  --erp-scroll-hover: #2563eb;
+}
+
+[data-erp-theme="ocean_fusion"] {
+  --erp-prism: linear-gradient(90deg, #0369a1 0%, #06b6d4 22%, #10b981 44%, #84cc16 64%, #f97316 82%, #7c3aed 100%);
+  --erp-accent: #0284c7;
+  --erp-canvas-bg: #ecfeff;
+  --erp-scroll-track: #cffafe;
+  --erp-scroll-thumb: #06b6d4;
+  --erp-scroll-hover: #0369a1;
+}
+
+[data-erp-theme="neon_spectrum"] {
+  --erp-prism: linear-gradient(90deg, #a855f7 0%, #ec4899 24%, #22d3ee 50%, #84cc16 76%, #fb923c 100%);
+  --erp-accent: #22d3ee;
+  --erp-canvas-bg: #070b18;
+  --erp-scroll-track: #16203c;
+  --erp-scroll-thumb: #7c3aed;
+  --erp-scroll-hover: #22d3ee;
+}
+
+[data-erp-theme="sunset_carnival"] {
+  --erp-prism: linear-gradient(90deg, #f97316 0%, #e11d48 25%, #7c3aed 50%, #eab308 75%, #0d9488 100%);
+  --erp-accent: #f97316;
+  --erp-canvas-bg: #fff7ed;
+  --erp-scroll-track: #ffedd5;
+  --erp-scroll-thumb: #fb923c;
+  --erp-scroll-hover: #e11d48;
+}
+
+[data-erp-theme="emerald_executive"] {
+  --erp-prism: linear-gradient(90deg, #059669 0%, #10b981 35%, #d97706 70%, #0f766e 100%);
+  --erp-accent: #059669;
+  --erp-canvas-bg: #f3f7f4;
+  --erp-scroll-track: #d1fae5;
+  --erp-scroll-thumb: #10b981;
+  --erp-scroll-hover: #047857;
+}
+
+[data-erp-theme="royal_sapphire"] {
+  --erp-prism: linear-gradient(90deg, #1e3a8a 0%, #1d4ed8 32%, #0284c7 68%, #0d9488 100%);
+  --erp-accent: #1d4ed8;
+  --erp-canvas-bg: #f1f5fb;
+  --erp-scroll-track: #dbeafe;
+  --erp-scroll-thumb: #3b82f6;
+  --erp-scroll-hover: #1d4ed8;
+}
+
+[data-erp-theme="midnight_carbon"] {
+  --erp-prism: linear-gradient(90deg, #14b8a6 0%, #3b82f6 40%, #f59e0b 75%, #06b6d4 100%);
+  --erp-accent: #14b8a6;
+  --erp-canvas-bg: #0b1019;
+  --erp-scroll-track: #162133;
+  --erp-scroll-thumb: #14b8a6;
+  --erp-scroll-hover: #2dd4bf;
+}
+
+[data-erp-theme="crimson_terracotta"] {
+  --erp-prism: linear-gradient(90deg, #c2410c 0%, #9f1239 35%, #b45309 68%, #0f766e 100%);
+  --erp-accent: #c2410c;
+  --erp-canvas-bg: #fbf6f2;
+  --erp-scroll-track: #ffedd5;
+  --erp-scroll-thumb: #ea580c;
+  --erp-scroll-hover: #9f1239;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--erp-canvas-bg, #eef5ff);
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+  }
+
+  ::selection {
+    background-color: #ccfbf1;
+    color: #0f172a;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* Theme 1: Aurora Rainbow Studio Canvas */
+.erp-studio-canvas,
+[data-erp-theme="aurora_rainbow"] .erp-studio-canvas {
+  background-color: #eff6ff;
+  background-image:
+    radial-gradient(circle at 8% 4%, rgba(37, 99, 235, 0.13), transparent 34%),
+    radial-gradient(circle at 92% 6%, rgba(217, 70, 239, 0.12), transparent 32%),
+    radial-gradient(circle at 52% 0%, rgba(6, 182, 212, 0.11), transparent 36%),
+    radial-gradient(circle at 84% 88%, rgba(16, 185, 129, 0.09), transparent 38%),
+    linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, rgba(224, 242, 254, 0.35) 50%, rgba(243, 232, 255, 0.4) 100%);
+}
+
+/* Theme 2: Ocean Fusion Wave Canvas */
+[data-erp-theme="ocean_fusion"] .erp-studio-canvas {
+  background-color: #ecfeff;
+  background-image:
+    radial-gradient(circle at 10% 8%, rgba(3, 105, 161, 0.14), transparent 36%),
+    radial-gradient(circle at 88% 10%, rgba(16, 185, 129, 0.13), transparent 34%),
+    radial-gradient(circle at 75% 82%, rgba(249, 115, 22, 0.10), transparent 34%),
+    radial-gradient(circle at 22% 88%, rgba(124, 58, 237, 0.08), transparent 32%),
+    repeating-radial-gradient(circle at 0% 100%, transparent 0, transparent 34px, rgba(6, 182, 212, 0.045) 35px, transparent 37px);
+}
+
+/* Theme 3: Neon Spectrum Dark Command Canvas */
+[data-erp-theme="neon_spectrum"] .erp-studio-canvas {
+  background-color: #070b18;
+  color: #f1f5f9;
+  background-image:
+    radial-gradient(circle at 12% 6%, rgba(168, 85, 247, 0.22), transparent 35%),
+    radial-gradient(circle at 88% 8%, rgba(34, 211, 238, 0.18), transparent 34%),
+    radial-gradient(circle at 52% 94%, rgba(236, 72, 153, 0.16), transparent 36%),
+    linear-gradient(to right, rgba(34, 211, 238, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(168, 85, 247, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+/* Theme 4: Sunset Carnival Warm Spectrum Canvas */
+[data-erp-theme="sunset_carnival"] .erp-studio-canvas {
+  background-color: #fff7ed;
+  background-image:
+    radial-gradient(circle at 10% 6%, rgba(249, 115, 22, 0.15), transparent 35%),
+    radial-gradient(circle at 86% 6%, rgba(225, 29, 72, 0.13), transparent 34%),
+    radial-gradient(circle at 50% 2%, rgba(234, 179, 8, 0.13), transparent 34%),
+    radial-gradient(circle at 90% 88%, rgba(124, 58, 237, 0.11), transparent 36%),
+    radial-gradient(circle at 14% 86%, rgba(13, 148, 136, 0.09), transparent 34%);
+}
+
+/* Theme 5: Emerald Sovereign Architectural Botanical Canvas */
+[data-erp-theme="emerald_executive"] .erp-studio-canvas {
+  background-color: #f3f7f4;
+  background-image:
+    radial-gradient(circle at 8% 8%, rgba(5, 150, 105, 0.11), transparent 36%),
+    radial-gradient(circle at 90% 8%, rgba(217, 119, 6, 0.10), transparent 34%),
+    radial-gradient(circle at 75% 88%, rgba(15, 118, 110, 0.09), transparent 36%);
+}
+
+/* Theme 6: Royal Sapphire Precision Canvas */
+[data-erp-theme="royal_sapphire"] .erp-studio-canvas {
+  background-color: #f1f5fb;
+  background-image:
+    radial-gradient(circle at 10% 6%, rgba(29, 78, 216, 0.11), transparent 36%),
+    radial-gradient(circle at 88% 8%, rgba(2, 132, 199, 0.10), transparent 34%),
+    radial-gradient(circle at 82% 88%, rgba(13, 148, 136, 0.08), transparent 34%);
+}
+
+/* Theme 7: Midnight Obsidian Dark Console Canvas */
+[data-erp-theme="midnight_carbon"] .erp-studio-canvas {
+  background-color: #0b1019;
+  color: #f1f5f9;
+  background-image:
+    radial-gradient(circle at 12% 6%, rgba(20, 184, 166, 0.16), transparent 36%),
+    radial-gradient(circle at 88% 8%, rgba(59, 130, 246, 0.14), transparent 34%),
+    radial-gradient(circle at 52% 94%, rgba(245, 158, 11, 0.10), transparent 36%),
+    linear-gradient(to right, rgba(20, 184, 166, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(59, 130, 246, 0.03) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+}
+
+/* Theme 8: Desert Terracotta Architectural Clay Canvas */
+[data-erp-theme="crimson_terracotta"] .erp-studio-canvas {
+  background-color: #fbf6f2;
+  background-image:
+    radial-gradient(circle at 10% 6%, rgba(194, 65, 12, 0.11), transparent 36%),
+    radial-gradient(circle at 88% 8%, rgba(159, 18, 57, 0.09), transparent 34%),
+    radial-gradient(circle at 75% 88%, rgba(15, 118, 110, 0.08), transparent 34%);
+}
+
+/* Live Custom Canvas & Card Overrides when edited by SuperAdmin */
+[data-erp-custom-canvas="true"] .erp-studio-canvas {
+  background-color: var(--erp-canvas-bg) !important;
+  background-image: var(--erp-canvas-bg-image) !important;
+}
+
+[data-erp-custom-card="true"] main .bg-white:not(.erp-logo-plate):not(.erp-keep-light),
+[data-erp-custom-card="true"] [role="dialog"].bg-white,
+[data-erp-custom-card="true"] header.bg-white,
+[data-erp-custom-card="true"] header .bg-white:not(.erp-logo-plate) {
+  background-color: var(--erp-card-bg) !important;
+}
+
+/* Global Dark-Surface Adaptation across all Dark Themes & Custom Dark Palettes */
+[data-erp-surface="dark"] body {
+  background-color: var(--erp-canvas-bg, #070b18);
+  color: #f1f5f9;
+}
+
+[data-erp-surface="dark"] main .bg-white:not(.erp-logo-plate):not(.erp-keep-light),
+[data-erp-surface="dark"] [role="dialog"].bg-white,
+[data-erp-surface="dark"] header .bg-white:not(.erp-logo-plate) {
+  background-color: var(--erp-card-bg, #111931) !important;
+  color: #f1f5f9 !important;
+  border-color: var(--erp-dark-border, rgba(168, 85, 247, 0.28)) !important;
+}
+
+[data-erp-surface="dark"] main .bg-slate-50:not(.erp-keep-light),
+[data-erp-surface="dark"] main .bg-slate-50\/50,
+[data-erp-surface="dark"] main .bg-slate-50\/60,
+[data-erp-surface="dark"] main .bg-slate-50\/70,
+[data-erp-surface="dark"] main .bg-slate-50\/80,
+[data-erp-surface="dark"] [role="dialog"] .bg-slate-50,
+[data-erp-surface="dark"] [role="dialog"] .bg-slate-50\/80,
+[data-erp-surface="dark"] header .bg-slate-50 {
+  background-color: #17213f !important;
+  color: #e2e8f0 !important;
+}
+
+[data-erp-surface="dark"] main .bg-slate-100:not(.erp-keep-light) {
+  background-color: #1c284b !important;
+  color: #e2e8f0 !important;
+}
+
+[data-erp-surface="dark"] main .text-slate-900:not(.erp-keep-light *),
+[data-erp-surface="dark"] [role="dialog"] .text-slate-900,
+[data-erp-surface="dark"] header .text-slate-900 {
+  color: #f8fafc !important;
+}
+
+[data-erp-surface="dark"] main .text-slate-800:not(.erp-keep-light *),
+[data-erp-surface="dark"] [role="dialog"] .text-slate-800,
+[data-erp-surface="dark"] header .text-slate-800 {
+  color: #e2e8f0 !important;
+}
+
+[data-erp-surface="dark"] main .text-slate-700:not(.erp-keep-light *),
+[data-erp-surface="dark"] [role="dialog"] .text-slate-700,
+[data-erp-surface="dark"] header .text-slate-700 {
+  color: #cbd5e1 !important;
+}
+
+[data-erp-surface="dark"] main .text-slate-600:not(.erp-keep-light *),
+[data-erp-surface="dark"] [role="dialog"] .text-slate-600,
+[data-erp-surface="dark"] header .text-slate-600 {
+  color: #94a3b8 !important;
+}
+
+[data-erp-surface="dark"] main .text-slate-500:not(.erp-keep-light *),
+[data-erp-surface="dark"] [role="dialog"] .text-slate-500,
+[data-erp-surface="dark"] header .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+[data-erp-surface="dark"] main .border-slate-200:not(.erp-keep-light),
+[data-erp-surface="dark"] main .border-slate-200\/90,
+[data-erp-surface="dark"] main .border-slate-100,
+[data-erp-surface="dark"] main .border-slate-300,
+[data-erp-surface="dark"] [role="dialog"] .border-slate-200,
+[data-erp-surface="dark"] [role="dialog"] .border-slate-300,
+[data-erp-surface="dark"] header .border-slate-300 {
+  border-color: var(--erp-dark-border, rgba(139, 92, 246, 0.28)) !important;
+}
+
+[data-erp-surface="dark"] main .divide-slate-200 > :not(:last-child),
+[data-erp-surface="dark"] main .divide-slate-100 > :not(:last-child) {
+  border-color: var(--erp-dark-border, rgba(139, 92, 246, 0.20)) !important;
+}
+
+[data-erp-surface="dark"] main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+[data-erp-surface="dark"] main select,
+[data-erp-surface="dark"] main textarea,
+[data-erp-surface="dark"] [role="dialog"] input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+[data-erp-surface="dark"] [role="dialog"] select,
+[data-erp-surface="dark"] [role="dialog"] textarea,
+[data-erp-surface="dark"] header select {
+  background-color: #0b1124 !important;
+  color: #f8fafc !important;
+  border-color: rgba(34, 211, 238, 0.35) !important;
+}
+
+[data-erp-surface="dark"] main input:disabled,
+[data-erp-surface="dark"] [role="dialog"] input:disabled {
+  background-color: #161f3b !important;
+  color: #94a3b8 !important;
+}
+
+[data-erp-surface="dark"] main tbody tr:hover {
+  background-color: rgba(34, 211, 238, 0.08) !important;
+}
+
+[data-erp-surface="dark"] [role="dialog"] > .bg-gradient-to-r {
+  background: var(--erp-prism) !important;
+}
+
+/* Scrollable ERP table container for frozen/sticky thead on vertical & horizontal scroll */
+.erp-table-scroll {
+  max-height: min(68vh, 720px);
+  overflow: auto;
+  position: relative;
+}
+
+.erp-table-scroll thead {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.erp-table-scroll-compact {
+  max-height: 320px;
+  overflow: auto;
+  position: relative;
+}
+
+.erp-table-scroll-compact thead {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+/* Custom sleek horizontal & vertical scrollbars for high-density ERP grids */
+.erp-scroll::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+
+.erp-scroll::-webkit-scrollbar-track {
+  background: var(--erp-scroll-track, #e2e8f0);
+  border-radius: 4px;
+}
+
+.erp-scroll::-webkit-scrollbar-thumb {
+  background: var(--erp-scroll-thumb, #94a3b8);
+  border-radius: 4px;
+}
+
+.erp-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--erp-scroll-hover, #0d9488);
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .erp-table-scroll,
+  .erp-table-scroll-compact {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .erp-table-scroll thead,
+  .erp-table-scroll-compact thead {
+    position: static !important;
+  }
+  body.printing-voucher > *:not(.voucher-print-portal) {
+    display: none !important;
+  }
+  body.printing-voucher .voucher-print-portal {
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+
+  @page consolidated_grn_a4 {
+    size: A4 portrait;
+    margin: 7mm;
+  }
+
+  .consolidated-grn-print-root {
+    page: consolidated_grn_a4;
+  }
+
+  .consolidated-grn-page {
+    width: 100% !important;
+    min-height: 279mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .consolidated-grn-page--last,
+  .consolidated-grn-page-wrap:last-child .consolidated-grn-page {
+    break-after: auto !important;
+    page-break-after: auto !important;
+  }
+}

@@ -1,0 +1,566 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated ERP user profile with role-based access control and project assignments.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "username": { "type": "string", "maxLength": 60 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN", "STORE_MANAGER", "VIEWER"] },
+        "isActive": { "type": "boolean" },
+        "permissions": { "type": "array", "description": "List of permitted module keys (max 15)." },
+        "modulePermissions": { "type": "object", "description": "Granular CRUD permission matrix per module." },
+        "assignedProjects": { "type": "array", "description": "List of assigned project IDs or ALL (max 100)." },
+        "preferredProjectId": { "type": "string", "maxLength": 128 },
+        "mustChangePassword": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "isActive", "permissions", "assignedProjects", "createdAt", "updatedAt"]
+    },
+    "UserInvite": {
+      "title": "UserInvite",
+      "description": "Pre-provisioned role and permissions assignment keyed by sanitized email.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 180 },
+        "username": { "type": "string", "maxLength": 60 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN", "STORE_MANAGER", "VIEWER"] },
+        "isActive": { "type": "boolean" },
+        "permissions": { "type": "array", "description": "Permitted module keys (max 15)." },
+        "modulePermissions": { "type": "object", "description": "Granular CRUD permission matrix per module." },
+        "assignedProjects": { "type": "array", "description": "Assigned project IDs (max 100)." },
+        "invitedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "isActive", "permissions", "assignedProjects", "invitedBy", "createdAt", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Construction or MEP project entity segregating inventory and procurement.",
+      "type": "object",
+      "properties": {
+        "projectCode": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[A-Z0-9_\\-]+$" },
+        "projectName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "projectManager": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Active", "Inactive", "On Hold", "Completed"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectCode", "projectName", "location", "clientName", "projectManager", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Approved ERP supplier / vendor master directory record.",
+      "type": "object",
+      "properties": {
+        "supplierCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 180 },
+        "status": { "type": "string", "enum": ["Active", "Inactive"] },
+        "address": { "type": "string", "maxLength": 300 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["supplierCode", "supplierName", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StockItem": {
+      "title": "StockItem",
+      "description": "Master Material Register item definition with unique Item Code.",
+      "type": "object",
+      "properties": {
+        "itemCode": { "type": "string", "minLength": 2, "maxLength": 50, "pattern": "^[A-Z0-9_\\-]+$" },
+        "itemDescription": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "manufacturer": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "relevantSystem": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "uom": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "defaultReorderLevel": { "type": "number" },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemCode", "itemDescription", "department", "manufacturer", "relevantSystem", "uom", "defaultReorderLevel", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PurchaseOrderLine": {
+      "title": "PurchaseOrderLine",
+      "description": "Purchase Order line item tracking order quantity, cumulative stock IN, and VAT financials.",
+      "type": "object",
+      "properties": {
+        "serialNo": { "type": "number" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectCode": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "itemCode": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "itemDescription": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "manufacturer": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "relevantSystem": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "msrNo": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "poDate": { "type": "string", "minLength": 8, "maxLength": 25 },
+        "poNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "uom": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "unitPrice": { "type": "number" },
+        "poOrderQty": { "type": "number" },
+        "totalReceivedQty": { "type": "number" },
+        "remainingPoQty": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "vatRate": { "type": "number" },
+        "vatAmount": { "type": "number" },
+        "grandTotalAmount": { "type": "number" },
+        "poStatus": { "type": "string", "enum": ["Pending", "Partially Received", "Fully Received"] },
+        "lastDnNumber": { "type": "string", "maxLength": 60 },
+        "lastReceivedDate": { "type": "string", "maxLength": 25 },
+        "expiryDate": { "type": "string", "maxLength": 25 },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serialNo", "projectId", "projectCode", "itemCode", "itemDescription", "department", "manufacturer", "relevantSystem", "msrNo", "poDate", "poNumber", "supplierName", "uom", "unitPrice", "poOrderQty", "totalReceivedQty", "remainingPoQty", "totalAmount", "vatRate", "vatAmount", "grandTotalAmount", "poStatus", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StockReceipt": {
+      "title": "StockReceipt",
+      "description": "Individual confirmed material delivery against a Purchase Order line.",
+      "type": "object",
+      "properties": {
+        "serialNo": { "type": "number" },
+        "txRef": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "poLineId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "balanceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectCode": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "itemCode": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "itemDescription": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "manufacturer": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "relevantSystem": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "msrNo": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "poDate": { "type": "string", "minLength": 8, "maxLength": 25 },
+        "poNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "dnNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "receivedDate": { "type": "string", "minLength": 8, "maxLength": 25 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "uom": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "unitPrice": { "type": "number" },
+        "poOrderQty": { "type": "number" },
+        "stockInQty": { "type": "number" },
+        "remainingPoQtyAfter": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "vatRate": { "type": "number" },
+        "vatAmount": { "type": "number" },
+        "grandTotalAmount": { "type": "number" },
+        "poStatusAfter": { "type": "string", "enum": ["Pending", "Partially Received", "Fully Received"] },
+        "expiryDate": { "type": "string", "maxLength": 25 },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "receivedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "receivedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serialNo", "txRef", "poLineId", "balanceId", "projectId", "projectCode", "itemCode", "itemDescription", "department", "manufacturer", "relevantSystem", "msrNo", "poDate", "poNumber", "dnNumber", "receivedDate", "supplierName", "uom", "unitPrice", "poOrderQty", "stockInQty", "remainingPoQtyAfter", "totalAmount", "vatRate", "vatAmount", "grandTotalAmount", "poStatusAfter", "receivedBy", "receivedByName", "createdAt"]
+    },
+    "StockIssue": {
+      "title": "StockIssue",
+      "description": "Confirmed material issue (Stock OUT) linked to a specific Project, Item, and PO balance.",
+      "type": "object",
+      "properties": {
+        "serialNo": { "type": "number" },
+        "txRef": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "balanceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectCode": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "issueDate": { "type": "string", "minLength": 8, "maxLength": 25 },
+        "sirNo": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "itemCode": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "itemDescription": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "manufacturer": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "poNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "uom": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "unitPrice": { "type": "number" },
+        "stockOutQty": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "issuedToLocation": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "requestedBy": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "returnedQty": { "type": "number" },
+        "stockReturnNote": { "type": "string", "maxLength": 300 },
+        "issuedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "issuedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serialNo", "txRef", "balanceId", "projectId", "projectCode", "issueDate", "sirNo", "itemCode", "itemDescription", "department", "manufacturer", "poNumber", "supplierName", "uom", "unitPrice", "stockOutQty", "totalAmount", "issuedToLocation", "requestedBy", "returnedQty", "issuedBy", "issuedByName", "createdAt", "updatedAt"]
+    },
+    "StockReturn": {
+      "title": "StockReturn",
+      "description": "Stock return workflow record requiring approval before incrementing inventory balance.",
+      "type": "object",
+      "properties": {
+        "serialNo": { "type": "number" },
+        "txRef": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "issueId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "balanceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectCode": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "originalSirNo": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "itemCode": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "itemDescription": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "poNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "uom": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "unitPrice": { "type": "number" },
+        "returnQty": { "type": "number" },
+        "returnValue": { "type": "number" },
+        "returnDate": { "type": "string", "minLength": 8, "maxLength": 25 },
+        "returnCondition": { "type": "string", "enum": ["Good / Unused", "Opened - Usable", "Damaged", "Defective"] },
+        "receivedBy": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "approvalStatus": { "type": "string", "enum": ["Pending Approval", "Accepted", "Rejected"] },
+        "reason": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serialNo", "txRef", "issueId", "balanceId", "projectId", "projectCode", "originalSirNo", "itemCode", "itemDescription", "poNumber", "uom", "unitPrice", "returnQty", "returnValue", "returnDate", "returnCondition", "receivedBy", "approvalStatus", "createdBy", "createdAt", "updatedAt"]
+    },
+    "InventoryBalance": {
+      "title": "InventoryBalance",
+      "description": "Automated real-time inventory ledger segregated by Project, Item Code, PO Number, and Unit Price.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectCode": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "itemCode": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "itemDescription": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "manufacturer": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "poNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "uom": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "unitPrice": { "type": "number" },
+        "stockInTotalQty": { "type": "number" },
+        "grossStockOutQty": { "type": "number" },
+        "acceptedReturnQty": { "type": "number" },
+        "netStockOutQty": { "type": "number" },
+        "balanceQty": { "type": "number" },
+        "inventoryValue": { "type": "number" },
+        "expiryDate": { "type": "string", "maxLength": 25 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "projectCode", "itemCode", "itemDescription", "department", "manufacturer", "supplierName", "poNumber", "uom", "unitPrice", "stockInTotalQty", "grossStockOutQty", "acceptedReturnQty", "netStockOutQty", "balanceQty", "inventoryValue", "updatedAt"]
+    },
+    "ReorderSetting": {
+      "title": "ReorderSetting",
+      "description": "Configurable re-order threshold per Project and Item Code.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectCode": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "itemCode": { "type": "string", "minLength": 2, "maxLength": 50 },
+        "itemDescription": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "reorderLevel": { "type": "number" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "projectCode", "itemCode", "itemDescription", "reorderLevel", "updatedBy", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit trail capturing every inventory, procurement, export, document upload, and user administration action.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "username": { "type": "string", "maxLength": 60 },
+        "userRole": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN", "STORE_MANAGER", "VIEWER"] },
+        "action": { "type": "string", "enum": ["CREATE", "UPDATE", "DELETE", "STOCK IN", "STOCK OUT", "STOCK RETURN", "REPORT EXPORT", "USER MANAGEMENT", "DOCUMENT UPLOAD", "DOCUMENT REPLACE", "DOCUMENT DOWNLOAD", "DOCUMENT UPLOAD FAILED", "DOCUMENT OPTIMIZE"] },
+        "moduleName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "recordId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "txRef": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "previousValues": { "type": "string", "maxLength": 4000 },
+        "updatedValues": { "type": "string", "maxLength": 4000 },
+        "documentRef": { "type": "string", "maxLength": 300 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "projectCode": { "type": "string", "maxLength": 40 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "action", "moduleName", "recordId", "txRef", "previousValues", "updatedValues", "reason", "timestamp"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Global ERP configuration including company profile, VAT rate, and master dropdown lists.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "companyAddress": { "type": "string", "maxLength": 300 },
+        "currencySymbol": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "defaultVatPercent": { "type": "number" },
+        "expiryWarningDays": { "type": "number" },
+        "departments": { "type": "array", "description": "Configured departments (max 50)." },
+        "uoms": { "type": "array", "description": "Configured UOMs (max 50)." },
+        "manufacturers": { "type": "array", "description": "Configured manufacturers (max 100)." },
+        "suppliers": { "type": "array", "description": "Configured suppliers (max 100)." },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "currencySymbol", "defaultVatPercent", "expiryWarningDays", "departments", "uoms", "manufacturers", "suppliers", "updatedBy", "updatedAt"]
+    },
+    "ProjectSetting": {
+      "title": "ProjectSetting",
+      "description": "Project-specific settings overrides for VAT, expiry warnings, voucher prefixes, and warehouse details.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectCode": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "defaultVatPercent": { "type": "number" },
+        "expiryWarningDays": { "type": "number" },
+        "lowStockAlertsEnabled": { "type": "boolean" },
+        "poNumberPrefix": { "type": "string", "maxLength": 30 },
+        "dnNumberPrefix": { "type": "string", "maxLength": 30 },
+        "sirNumberPrefix": { "type": "string", "maxLength": 30 },
+        "warehouseLocation": { "type": "string", "maxLength": 160 },
+        "projectNotes": { "type": "string", "maxLength": 500 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "projectCode", "defaultVatPercent", "expiryWarningDays", "lowStockAlertsEnabled", "updatedBy", "updatedAt"]
+    },
+    "ErpDocument": {
+      "title": "ErpDocument",
+      "description": "Permanent document attachment metadata with compression metrics, SHA-256 deduplication, and version history linked to POs, DNs, SIRs, or Projects.",
+      "type": "object",
+      "properties": {
+        "documentId": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["PURCHASE_ORDER", "DELIVERY_NOTE", "STOCK_ISSUE", "MTC", "SUPPLIER_VAT_INVOICE", "OTHER", "PO_DOCUMENT", "OTHER_DOCUMENT"] },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectCode": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "projectName": { "type": "string", "maxLength": 160 },
+        "poNumber": { "type": "string", "maxLength": 60 },
+        "dnNumber": { "type": "string", "maxLength": 60 },
+        "sirNumber": { "type": "string", "maxLength": 60 },
+        "itemCode": { "type": "string", "maxLength": 50 },
+        "itemDescription": { "type": "string", "maxLength": 300 },
+        "supplierName": { "type": "string", "maxLength": 160 },
+        "inventoryItemId": { "type": "string", "maxLength": 128 },
+        "recordId": { "type": "string", "maxLength": 128 },
+        "originalFileName": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "storedFileName": { "type": "string", "maxLength": 255 },
+        "storageFileId": { "type": "string", "maxLength": 128 },
+        "storagePath": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "downloadUrl": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "fileType": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "originalFileType": { "type": "string", "maxLength": 160 },
+        "fileSize": { "type": "number" },
+        "originalFileSize": { "type": "number" },
+        "compressedFileSize": { "type": "number" },
+        "spaceSavedBytes": { "type": "number" },
+        "compressionStatus": { "type": "string", "enum": ["COMPRESSED", "ALREADY_OPTIMIZED", "PRESERVED_ORIGINAL", "SKIPPED_SIGNED", "SKIPPED_ENCRYPTED", "FALLBACK_ORIGINAL"] },
+        "compressionPercent": { "type": "number" },
+        "compressionMethod": { "type": "string", "maxLength": 200 },
+        "originalSha256": { "type": "string", "maxLength": 64 },
+        "optimizedSha256": { "type": "string", "maxLength": 64 },
+        "isOptimized": { "type": "boolean" },
+        "previousDocId": { "type": "string", "maxLength": 128 },
+        "deduplicatedFromDocId": { "type": "string", "maxLength": 128 },
+        "storageMode": { "type": "string", "enum": ["STORAGE", "FIRESTORE"] },
+        "chunkCount": { "type": "number" },
+        "version": { "type": "number" },
+        "isCurrent": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uploadedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "uploadedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "projectId", "projectCode", "originalFileName", "storagePath", "downloadUrl", "fileType", "fileSize", "version", "isCurrent", "uploadedBy", "uploadedByName", "uploadedAt"]
+    },
+    "ErpDocumentChunk": {
+      "title": "ErpDocumentChunk",
+      "description": "Base64-encoded binary file chunk stored in Firestore when direct Cloud Storage upload is unavailable.",
+      "type": "object",
+      "properties": {
+        "documentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chunkIndex": { "type": "number" },
+        "data": { "type": "string", "minLength": 1, "maxLength": 900000 },
+        "byteLength": { "type": "number" },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uploadedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["documentId", "chunkIndex", "data", "byteLength", "uploadedBy", "uploadedAt"]
+    },
+    "LoginDirectoryEntry": {
+      "title": "LoginDirectoryEntry",
+      "description": "PII-free lookup mapping normalized Login IDs to active account verification status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isActive": { "type": "boolean" },
+        "hasExternalEmail": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "isActive", "hasExternalEmail", "updatedAt"]
+    },
+    "PasswordResetRequest": {
+      "title": "PasswordResetRequest",
+      "description": "Password reset notification submitted from the login screen to alert Super Admins.",
+      "type": "object",
+      "properties": {
+        "loginId": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "loginKey": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["Pending", "Resolved", "Dismissed"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "requestedAt": { "type": "string", "format": "date-time" },
+        "resolvedAt": { "type": "string", "format": "date-time" },
+        "resolvedBy": { "type": "string", "maxLength": 128 },
+        "resolvedByName": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["loginId", "loginKey", "status", "requestedAt"]
+    },
+    "AppearanceSettings": {
+      "title": "AppearanceSettings",
+      "description": "Global application theme configuration and optional custom color overrides managed exclusively by Super Admin.",
+      "type": "object",
+      "properties": {
+        "themeId": {
+          "type": "string",
+          "enum": [
+            "aurora_rainbow",
+            "ocean_fusion",
+            "neon_spectrum",
+            "sunset_carnival",
+            "emerald_executive",
+            "royal_sapphire",
+            "midnight_carbon",
+            "crimson_terracotta"
+          ]
+        },
+        "customColors": { "type": "object", "description": "Optional per-theme hex color overrides edited by Super Admin." },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["themeId", "updatedBy", "updatedByName", "updatedAt"]
+    },
+    "PoSerialCounter": {
+      "title": "PoSerialCounter",
+      "description": "Atomic sequential PO serial number tracker and short-lived form reservation leases.",
+      "type": "object",
+      "properties": {
+        "lastIssuedSerial": { "type": "number" },
+        "leases": { "type": "object", "description": "Active short-lived PO serial reservation leases keyed by leaseId (max 50)." },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["lastIssuedSerial", "leases", "updatedBy", "updatedAt"]
+    },
+    "PoSerialRegistry": {
+      "title": "PoSerialRegistry",
+      "description": "Project-scoped active PO serial number uniqueness registry preventing duplicate active serial numbers while freeing deleted serials.",
+      "type": "object",
+      "properties": {
+        "serialNo": { "type": "number" },
+        "poLineId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serialNo", "poLineId", "projectId", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles keyed by Firebase Auth UID. Read restricted to owner or Admin/Super Admin."
+    },
+    "/userInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/UserInvite" },
+      "description": "Pre-provisioned user roles and permissions keyed by sanitized email ID."
+    },
+    "/loginDirectory/{loginKey}": {
+      "schema": { "$ref": "#/entities/LoginDirectoryEntry" },
+      "description": "PII-free Login ID existence directory for verifying Forgot Password requests."
+    },
+    "/passwordResetRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/PasswordResetRequest" },
+      "description": "Password reset notifications visible exclusively to Super Admins."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Construction and MEP projects."
+    },
+    "/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Registered and active ERP suppliers / vendors directory."
+    },
+    "/stockItems/{itemId}": {
+      "schema": { "$ref": "#/entities/StockItem" },
+      "description": "Master Material Register items."
+    },
+    "/purchaseOrders/{poLineId}": {
+      "schema": { "$ref": "#/entities/PurchaseOrderLine" },
+      "description": "Purchase Order lines and cumulative receipt tracking."
+    },
+    "/stockReceipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/StockReceipt" },
+      "description": "Confirmed Stock IN material receipts with DN Number and Received Date."
+    },
+    "/stockIssues/{issueId}": {
+      "schema": { "$ref": "#/entities/StockIssue" },
+      "description": "Confirmed Stock OUT material issue records."
+    },
+    "/stockReturns/{returnId}": {
+      "schema": { "$ref": "#/entities/StockReturn" },
+      "description": "Material return records and approval status."
+    },
+    "/inventoryBalances/{balanceId}": {
+      "schema": { "$ref": "#/entities/InventoryBalance" },
+      "description": "Real-time segregated inventory balances per Project, Item, PO, and Unit Price."
+    },
+    "/reorderSettings/{reorderId}": {
+      "schema": { "$ref": "#/entities/ReorderSetting" },
+      "description": "Per-project and per-item configurable re-order thresholds."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only immutable ERP audit log."
+    },
+    "/systemSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Global ERP configuration document (global) and SuperAdmin-only appearance theme (appearance)."
+    },
+    "/counters/{counterId}": {
+      "schema": { "$ref": "#/entities/PoSerialCounter" },
+      "description": "Atomic PO serial number counter and short-lived form reservation leases."
+    },
+    "/poSerialRegistry/{serialId}": {
+      "schema": { "$ref": "#/entities/PoSerialRegistry" },
+      "description": "Project-scoped registry of active PO serial numbers preventing active collisions."
+    },
+    "/projectSettings/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectSetting" },
+      "description": "Project-specific operational configuration keyed by Project ID."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "#/entities/ErpDocument" },
+      "description": "Document attachment metadata and version history."
+    },
+    "/documents/{docId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/ErpDocumentChunk" },
+      "description": "Chunked binary file payloads stored in Firestore for reliable document persistence."
+    }
+  }
+}

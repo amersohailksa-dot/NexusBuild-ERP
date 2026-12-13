@@ -1,0 +1,21 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    match /projects/{projectCode}/{category}/{recordRef}/{fileName} {
+      allow read: if request.auth != null
+        && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'password');
+      allow create, update: if request.auth != null
+        && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'password')
+        && category in ['purchase-orders', 'delivery-notes', 'mtc', 'supplier-vat-invoice', 'stock-issues', 'other-documents']
+        && request.resource.size <= 25 * 1024 * 1024;
+      allow delete: if request.auth != null
+        && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'password')
+        && category in ['purchase-orders', 'delivery-notes', 'mtc', 'supplier-vat-invoice', 'stock-issues', 'other-documents'];
+    }
+  }
+}

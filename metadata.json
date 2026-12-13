@@ -1,0 +1,8 @@
+{
+  "name": "NexusBuild ERP — Project Inventory Management System",
+  "description": "Project Inventory Management System that tracks stock levels, monitors vendor orders, and generates automated low-stock alerts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

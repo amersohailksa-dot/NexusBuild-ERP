@@ -1,0 +1,1464 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // PRIMITIVES & IDENTITY HELPERS
+    // =========================================================================
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && (
+          request.auth.token.email_verified == true
+          || request.auth.token.firebase.sign_in_provider == 'password'
+        );
+    }
+
+    function safeEmailId(email) {
+      return email.lower().replace('[^a-z0-9_-]', '_');
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserProfile() {
+      return isVerifiedUser() && exists(userDocPath(request.auth.uid));
+    }
+
+    function currentUserData() {
+      return get(userDocPath(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return hasUserProfile() && currentUserData().isActive == true;
+    }
+
+    function isSuperAdmin() {
+      return isActiveUser() && currentUserData().role == 'SUPER_ADMIN';
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (isActiveUser() && currentUserData().role == 'ADMIN');
+    }
+
+    function isOperator() {
+      return isAdmin() || (isActiveUser() && currentUserData().role == 'STORE_MANAGER');
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function hasGlobalProjectAccess() {
+      return isAdmin()
+        || (isActiveUser()
+          && currentUserData().assignedProjects is list
+          && 'ALL' in currentUserData().assignedProjects);
+    }
+
+    function hasProjectAccess(projectId) {
+      return hasGlobalProjectAccess()
+        || (isActiveUser()
+          && projectId is string
+          && currentUserData().assignedProjects is list
+          && projectId in currentUserData().assignedProjects);
+    }
+
+    function docHeaderPath(docId) {
+      return /databases/$(database)/documents/documents/$(docId);
+    }
+
+    function inviteDocPath(email) {
+      return /databases/$(database)/documents/userInvites/$(safeEmailId(email));
+    }
+
+    function hasMatchingInvite() {
+      return isVerifiedUser() && exists(inviteDocPath(request.auth.token.email));
+    }
+
+    function getInviteData() {
+      return get(inviteDocPath(request.auth.token.email)).data;
+    }
+
+    function isNonEmptyStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS (Anti-Update-Gap)
+    // =========================================================================
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'isActive', 'permissions', 'assignedProjects', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'username', 'displayName', 'photoURL', 'role', 'isActive', 'permissions', 'modulePermissions', 'assignedProjects', 'preferredProjectId', 'mustChangePassword', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isNonEmptyStr(data.email, 3, 180)
+        && (!('username' in data) || isOptStr(data.username, 60))
+        && isNonEmptyStr(data.displayName, 1, 120)
+        && (!('photoURL' in data) || isOptStr(data.photoURL, 500))
+        && data.role in ['SUPER_ADMIN', 'ADMIN', 'STORE_MANAGER', 'VIEWER']
+        && data.isActive is bool
+        && isValidStringList(data.permissions, 15)
+        && (!('modulePermissions' in data) || data.modulePermissions is map)
+        && isValidStringList(data.assignedProjects, 100)
+        && (!('preferredProjectId' in data) || isOptStr(data.preferredProjectId, 128))
+        && (!('mustChangePassword' in data) || data.mustChangePassword is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserInvite(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'isActive', 'permissions', 'assignedProjects', 'invitedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'username', 'displayName', 'role', 'isActive', 'permissions', 'modulePermissions', 'assignedProjects', 'invitedBy', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.email, 3, 180)
+        && (!('username' in data) || isOptStr(data.username, 60))
+        && isNonEmptyStr(data.displayName, 1, 120)
+        && data.role in ['SUPER_ADMIN', 'ADMIN', 'STORE_MANAGER', 'VIEWER']
+        && data.isActive is bool
+        && isValidStringList(data.permissions, 15)
+        && (!('modulePermissions' in data) || data.modulePermissions is map)
+        && isValidStringList(data.assignedProjects, 100)
+        && isNonEmptyStr(data.invitedBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['projectCode', 'projectName', 'location', 'clientName', 'projectManager', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['projectCode', 'projectName', 'location', 'clientName', 'projectManager', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.projectCode, 2, 40)
+        && data.projectCode.matches('^[A-Z0-9_\\-]+$')
+        && isNonEmptyStr(data.projectName, 2, 160)
+        && isNonEmptyStr(data.location, 1, 160)
+        && isNonEmptyStr(data.clientName, 1, 160)
+        && isNonEmptyStr(data.projectManager, 1, 120)
+        && data.status in ['Active', 'Inactive', 'On Hold', 'Completed']
+        && isNonEmptyStr(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStockItem(data) {
+      return data.keys().hasAll(['itemCode', 'itemDescription', 'department', 'manufacturer', 'relevantSystem', 'uom', 'defaultReorderLevel', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['itemCode', 'itemDescription', 'department', 'manufacturer', 'relevantSystem', 'uom', 'defaultReorderLevel', 'projectId', 'createdBy', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.itemCode, 2, 50)
+        && data.itemCode.matches('^[A-Z0-9_\\-]+$')
+        && isNonEmptyStr(data.itemDescription, 2, 300)
+        && isNonEmptyStr(data.department, 1, 80)
+        && isNonEmptyStr(data.manufacturer, 1, 120)
+        && isNonEmptyStr(data.relevantSystem, 1, 120)
+        && isNonEmptyStr(data.uom, 1, 30)
+        && data.defaultReorderLevel is number && data.defaultReorderLevel >= 0
+        && (!('projectId' in data) || isOptStr(data.projectId, 128))
+        && isNonEmptyStr(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPurchaseOrderLine(data) {
+      return data.keys().hasAll(['serialNo', 'projectId', 'projectCode', 'itemCode', 'itemDescription', 'department', 'manufacturer', 'relevantSystem', 'msrNo', 'poDate', 'poNumber', 'supplierName', 'uom', 'unitPrice', 'poOrderQty', 'totalReceivedQty', 'remainingPoQty', 'totalAmount', 'vatRate', 'vatAmount', 'grandTotalAmount', 'poStatus', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['serialNo', 'projectId', 'projectCode', 'itemCode', 'itemDescription', 'department', 'manufacturer', 'relevantSystem', 'msrNo', 'poDate', 'poNumber', 'supplierName', 'uom', 'unitPrice', 'poOrderQty', 'totalReceivedQty', 'remainingPoQty', 'totalAmount', 'vatRate', 'vatAmount', 'grandTotalAmount', 'poStatus', 'lastDnNumber', 'lastReceivedDate', 'expiryDate', 'remarks', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.serialNo is number && data.serialNo >= 1
+        && isValidId(data.projectId)
+        && isNonEmptyStr(data.projectCode, 2, 40)
+        && isNonEmptyStr(data.itemCode, 2, 50)
+        && isNonEmptyStr(data.itemDescription, 2, 300)
+        && isNonEmptyStr(data.department, 1, 80)
+        && isNonEmptyStr(data.manufacturer, 1, 120)
+        && isNonEmptyStr(data.relevantSystem, 1, 120)
+        && isNonEmptyStr(data.msrNo, 1, 60)
+        && isNonEmptyStr(data.poDate, 8, 25)
+        && isNonEmptyStr(data.poNumber, 1, 60)
+        && isNonEmptyStr(data.supplierName, 1, 160)
+        && isNonEmptyStr(data.uom, 1, 30)
+        && data.unitPrice is number && data.unitPrice >= 0
+        && data.poOrderQty is number && data.poOrderQty > 0
+        && data.totalReceivedQty is number && data.totalReceivedQty >= 0
+        && data.remainingPoQty is number
+        && data.totalAmount is number && data.totalAmount >= 0
+        && data.vatRate is number && data.vatRate >= 0 && data.vatRate <= 100
+        && data.vatAmount is number && data.vatAmount >= 0
+        && data.grandTotalAmount is number && data.grandTotalAmount >= 0
+        && data.poStatus in ['Pending', 'Partially Received', 'Fully Received']
+        && (!('lastDnNumber' in data) || isOptStr(data.lastDnNumber, 60))
+        && (!('lastReceivedDate' in data) || isOptStr(data.lastReceivedDate, 25))
+        && (!('expiryDate' in data) || isOptStr(data.expiryDate, 25))
+        && (!('remarks' in data) || isOptStr(data.remarks, 500))
+        && isNonEmptyStr(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStockReceipt(data) {
+      return data.keys().hasAll(['serialNo', 'txRef', 'poLineId', 'balanceId', 'projectId', 'projectCode', 'itemCode', 'itemDescription', 'department', 'manufacturer', 'relevantSystem', 'msrNo', 'poDate', 'poNumber', 'dnNumber', 'receivedDate', 'supplierName', 'uom', 'unitPrice', 'poOrderQty', 'stockInQty', 'remainingPoQtyAfter', 'totalAmount', 'vatRate', 'vatAmount', 'grandTotalAmount', 'poStatusAfter', 'receivedBy', 'receivedByName', 'createdAt'])
+        && data.keys().hasOnly(['serialNo', 'txRef', 'poLineId', 'balanceId', 'projectId', 'projectCode', 'itemCode', 'itemDescription', 'department', 'manufacturer', 'relevantSystem', 'msrNo', 'poDate', 'poNumber', 'dnNumber', 'receivedDate', 'supplierName', 'uom', 'unitPrice', 'poOrderQty', 'stockInQty', 'remainingPoQtyAfter', 'totalAmount', 'vatRate', 'vatAmount', 'grandTotalAmount', 'poStatusAfter', 'expiryDate', 'remarks', 'receivedBy', 'receivedByName', 'createdAt'])
+        && data.serialNo is number && data.serialNo >= 1
+        && isNonEmptyStr(data.txRef, 4, 80)
+        && isValidId(data.poLineId)
+        && isValidId(data.balanceId)
+        && isValidId(data.projectId)
+        && isNonEmptyStr(data.projectCode, 2, 40)
+        && isNonEmptyStr(data.itemCode, 2, 50)
+        && isNonEmptyStr(data.itemDescription, 2, 300)
+        && isNonEmptyStr(data.department, 1, 80)
+        && isNonEmptyStr(data.manufacturer, 1, 120)
+        && isNonEmptyStr(data.relevantSystem, 1, 120)
+        && isNonEmptyStr(data.msrNo, 1, 60)
+        && isNonEmptyStr(data.poDate, 8, 25)
+        && isNonEmptyStr(data.poNumber, 1, 60)
+        && isNonEmptyStr(data.dnNumber, 1, 60)
+        && isNonEmptyStr(data.receivedDate, 8, 25)
+        && isNonEmptyStr(data.supplierName, 1, 160)
+        && isNonEmptyStr(data.uom, 1, 30)
+        && data.unitPrice is number && data.unitPrice >= 0
+        && data.poOrderQty is number && data.poOrderQty > 0
+        && data.stockInQty is number && data.stockInQty > 0
+        && data.remainingPoQtyAfter is number
+        && data.totalAmount is number && data.totalAmount >= 0
+        && data.vatRate is number && data.vatRate >= 0 && data.vatRate <= 100
+        && data.vatAmount is number && data.vatAmount >= 0
+        && data.grandTotalAmount is number && data.grandTotalAmount >= 0
+        && data.poStatusAfter in ['Pending', 'Partially Received', 'Fully Received']
+        && (!('expiryDate' in data) || isOptStr(data.expiryDate, 25))
+        && (!('remarks' in data) || isOptStr(data.remarks, 500))
+        && isNonEmptyStr(data.receivedBy, 1, 128)
+        && isNonEmptyStr(data.receivedByName, 1, 120)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStockIssue(data) {
+      return data.keys().hasAll(['serialNo', 'txRef', 'balanceId', 'projectId', 'projectCode', 'issueDate', 'sirNo', 'itemCode', 'itemDescription', 'department', 'manufacturer', 'poNumber', 'supplierName', 'uom', 'unitPrice', 'stockOutQty', 'totalAmount', 'issuedToLocation', 'requestedBy', 'returnedQty', 'issuedBy', 'issuedByName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['serialNo', 'txRef', 'balanceId', 'projectId', 'projectCode', 'issueDate', 'sirNo', 'itemCode', 'itemDescription', 'department', 'manufacturer', 'poNumber', 'supplierName', 'uom', 'unitPrice', 'stockOutQty', 'totalAmount', 'issuedToLocation', 'requestedBy', 'returnedQty', 'stockReturnNote', 'issuedBy', 'issuedByName', 'createdAt', 'updatedAt'])
+        && data.serialNo is number && data.serialNo >= 1
+        && isNonEmptyStr(data.txRef, 4, 80)
+        && isValidId(data.balanceId)
+        && isValidId(data.projectId)
+        && isNonEmptyStr(data.projectCode, 2, 40)
+        && isNonEmptyStr(data.issueDate, 8, 25)
+        && isNonEmptyStr(data.sirNo, 1, 60)
+        && isNonEmptyStr(data.itemCode, 2, 50)
+        && isNonEmptyStr(data.itemDescription, 2, 300)
+        && isNonEmptyStr(data.department, 1, 80)
+        && isNonEmptyStr(data.manufacturer, 1, 120)
+        && isNonEmptyStr(data.poNumber, 1, 60)
+        && isNonEmptyStr(data.supplierName, 1, 160)
+        && isNonEmptyStr(data.uom, 1, 30)
+        && data.unitPrice is number && data.unitPrice >= 0
+        && data.stockOutQty is number && data.stockOutQty > 0
+        && data.totalAmount is number && data.totalAmount >= 0
+        && isNonEmptyStr(data.issuedToLocation, 1, 160)
+        && isNonEmptyStr(data.requestedBy, 1, 120)
+        && data.returnedQty is number && data.returnedQty >= 0 && data.returnedQty <= data.stockOutQty
+        && (!('stockReturnNote' in data) || isOptStr(data.stockReturnNote, 300))
+        && isNonEmptyStr(data.issuedBy, 1, 128)
+        && isNonEmptyStr(data.issuedByName, 1, 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStockReturn(data) {
+      return data.keys().hasAll(['serialNo', 'txRef', 'issueId', 'balanceId', 'projectId', 'projectCode', 'originalSirNo', 'itemCode', 'itemDescription', 'poNumber', 'uom', 'unitPrice', 'returnQty', 'returnValue', 'returnDate', 'returnCondition', 'receivedBy', 'approvalStatus', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['serialNo', 'txRef', 'issueId', 'balanceId', 'projectId', 'projectCode', 'originalSirNo', 'itemCode', 'itemDescription', 'poNumber', 'uom', 'unitPrice', 'returnQty', 'returnValue', 'returnDate', 'returnCondition', 'receivedBy', 'approvedBy', 'approvalStatus', 'reason', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.serialNo is number && data.serialNo >= 1
+        && isNonEmptyStr(data.txRef, 4, 80)
+        && isValidId(data.issueId)
+        && isValidId(data.balanceId)
+        && isValidId(data.projectId)
+        && isNonEmptyStr(data.projectCode, 2, 40)
+        && isNonEmptyStr(data.originalSirNo, 1, 60)
+        && isNonEmptyStr(data.itemCode, 2, 50)
+        && isNonEmptyStr(data.itemDescription, 2, 300)
+        && isNonEmptyStr(data.poNumber, 1, 60)
+        && isNonEmptyStr(data.uom, 1, 30)
+        && data.unitPrice is number && data.unitPrice >= 0
+        && data.returnQty is number && data.returnQty > 0
+        && data.returnValue is number && data.returnValue >= 0
+        && isNonEmptyStr(data.returnDate, 8, 25)
+        && data.returnCondition in ['Good / Unused', 'Opened - Usable', 'Damaged', 'Defective']
+        && isNonEmptyStr(data.receivedBy, 1, 120)
+        && (!('approvedBy' in data) || isOptStr(data.approvedBy, 120))
+        && data.approvalStatus in ['Pending Approval', 'Accepted', 'Rejected']
+        && (!('reason' in data) || isOptStr(data.reason, 500))
+        && isNonEmptyStr(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInventoryBalance(data) {
+      return data.keys().hasAll(['projectId', 'projectCode', 'itemCode', 'itemDescription', 'department', 'manufacturer', 'supplierName', 'poNumber', 'uom', 'unitPrice', 'stockInTotalQty', 'grossStockOutQty', 'acceptedReturnQty', 'netStockOutQty', 'balanceQty', 'inventoryValue', 'updatedAt'])
+        && data.keys().hasOnly(['projectId', 'projectCode', 'itemCode', 'itemDescription', 'department', 'manufacturer', 'supplierName', 'poNumber', 'uom', 'unitPrice', 'stockInTotalQty', 'grossStockOutQty', 'acceptedReturnQty', 'netStockOutQty', 'balanceQty', 'inventoryValue', 'expiryDate', 'updatedAt'])
+        && isValidId(data.projectId)
+        && isNonEmptyStr(data.projectCode, 2, 40)
+        && isNonEmptyStr(data.itemCode, 2, 50)
+        && isNonEmptyStr(data.itemDescription, 2, 300)
+        && isNonEmptyStr(data.department, 1, 80)
+        && isNonEmptyStr(data.manufacturer, 1, 120)
+        && isNonEmptyStr(data.supplierName, 1, 160)
+        && isNonEmptyStr(data.poNumber, 1, 60)
+        && isNonEmptyStr(data.uom, 1, 30)
+        && data.unitPrice is number && data.unitPrice >= 0
+        && data.stockInTotalQty is number && data.stockInTotalQty >= 0
+        && data.grossStockOutQty is number && data.grossStockOutQty >= 0
+        && data.acceptedReturnQty is number && data.acceptedReturnQty >= 0
+        && data.netStockOutQty is number && data.netStockOutQty >= 0
+        && data.balanceQty is number && data.balanceQty >= 0
+        && data.inventoryValue is number && data.inventoryValue >= 0
+        && (!('expiryDate' in data) || isOptStr(data.expiryDate, 25))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReorderSetting(data) {
+      return data.keys().hasAll(['projectId', 'projectCode', 'itemCode', 'itemDescription', 'reorderLevel', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['projectId', 'projectCode', 'itemCode', 'itemDescription', 'reorderLevel', 'updatedBy', 'updatedAt'])
+        && isValidId(data.projectId)
+        && isNonEmptyStr(data.projectCode, 2, 40)
+        && isNonEmptyStr(data.itemCode, 2, 50)
+        && isNonEmptyStr(data.itemDescription, 2, 300)
+        && data.reorderLevel is number && data.reorderLevel >= 0
+        && isNonEmptyStr(data.updatedBy, 1, 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['userId', 'userName', 'action', 'moduleName', 'recordId', 'txRef', 'previousValues', 'updatedValues', 'reason', 'timestamp'])
+        && data.keys().hasOnly(['userId', 'userName', 'username', 'userRole', 'action', 'moduleName', 'recordId', 'txRef', 'previousValues', 'updatedValues', 'documentRef', 'reason', 'projectId', 'projectCode', 'timestamp'])
+        && isNonEmptyStr(data.userId, 1, 128)
+        && isNonEmptyStr(data.userName, 1, 120)
+        && (!('username' in data) || isOptStr(data.username, 60))
+        && (!('userRole' in data) || data.userRole in ['SUPER_ADMIN', 'ADMIN', 'STORE_MANAGER', 'VIEWER'])
+        && data.action in ['CREATE', 'UPDATE', 'DELETE', 'STOCK IN', 'STOCK OUT', 'STOCK RETURN', 'REPORT EXPORT', 'USER MANAGEMENT', 'DOCUMENT UPLOAD', 'DOCUMENT REPLACE', 'DOCUMENT DOWNLOAD', 'DOCUMENT UPLOAD FAILED', 'DOCUMENT OPTIMIZE']
+        && isNonEmptyStr(data.moduleName, 1, 60)
+        && isNonEmptyStr(data.recordId, 1, 128)
+        && isNonEmptyStr(data.txRef, 1, 80)
+        && isOptStr(data.previousValues, 4000)
+        && isOptStr(data.updatedValues, 4000)
+        && (!('documentRef' in data) || isOptStr(data.documentRef, 300))
+        && isOptStr(data.reason, 500)
+        && (!('projectId' in data) || isOptStr(data.projectId, 128))
+        && (!('projectCode' in data) || isOptStr(data.projectCode, 40))
+        && data.timestamp is timestamp;
+    }
+
+    function isValidSystemSettings(data) {
+      return data.keys().hasAll(['companyName', 'currencySymbol', 'defaultVatPercent', 'expiryWarningDays', 'departments', 'uoms', 'manufacturers', 'suppliers', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['companyName', 'companyAddress', 'currencySymbol', 'defaultVatPercent', 'expiryWarningDays', 'departments', 'uoms', 'manufacturers', 'suppliers', 'updatedBy', 'updatedAt'])
+        && isNonEmptyStr(data.companyName, 1, 160)
+        && (!('companyAddress' in data) || isOptStr(data.companyAddress, 300))
+        && isNonEmptyStr(data.currencySymbol, 1, 10)
+        && data.defaultVatPercent is number && data.defaultVatPercent >= 0 && data.defaultVatPercent <= 100
+        && data.expiryWarningDays is number && data.expiryWarningDays >= 1 && data.expiryWarningDays <= 365
+        && isValidStringList(data.departments, 50)
+        && isValidStringList(data.uoms, 50)
+        && isValidStringList(data.manufacturers, 100)
+        && isValidStringList(data.suppliers, 100)
+        && isNonEmptyStr(data.updatedBy, 1, 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectSetting(data) {
+      return data.keys().hasAll(['projectId', 'projectCode', 'defaultVatPercent', 'expiryWarningDays', 'lowStockAlertsEnabled', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['projectId', 'projectCode', 'defaultVatPercent', 'expiryWarningDays', 'lowStockAlertsEnabled', 'poNumberPrefix', 'dnNumberPrefix', 'sirNumberPrefix', 'warehouseLocation', 'projectNotes', 'updatedBy', 'updatedAt'])
+        && isValidId(data.projectId)
+        && isNonEmptyStr(data.projectCode, 2, 40)
+        && data.defaultVatPercent is number && data.defaultVatPercent >= 0 && data.defaultVatPercent <= 100
+        && data.expiryWarningDays is number && data.expiryWarningDays >= 1 && data.expiryWarningDays <= 365
+        && data.lowStockAlertsEnabled is bool
+        && (!('poNumberPrefix' in data) || isOptStr(data.poNumberPrefix, 30))
+        && (!('dnNumberPrefix' in data) || isOptStr(data.dnNumberPrefix, 30))
+        && (!('sirNumberPrefix' in data) || isOptStr(data.sirNumberPrefix, 30))
+        && (!('warehouseLocation' in data) || isOptStr(data.warehouseLocation, 160))
+        && (!('projectNotes' in data) || isOptStr(data.projectNotes, 500))
+        && isNonEmptyStr(data.updatedBy, 1, 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidErpDocument(data) {
+      return data.keys().hasAll(['category', 'projectId', 'projectCode', 'originalFileName', 'storagePath', 'downloadUrl', 'fileType', 'fileSize', 'version', 'isCurrent', 'uploadedBy', 'uploadedByName', 'uploadedAt'])
+        && data.keys().hasOnly([
+          'documentId', 'category', 'projectId', 'projectCode', 'projectName',
+          'poNumber', 'dnNumber', 'sirNumber', 'itemCode', 'itemDescription',
+          'supplierName', 'inventoryItemId', 'recordId',
+          'originalFileName', 'storedFileName', 'storageFileId', 'storagePath', 'downloadUrl',
+          'fileType', 'originalFileType', 'fileSize', 'originalFileSize', 'compressedFileSize',
+          'spaceSavedBytes', 'compressionStatus', 'compressionPercent', 'compressionMethod',
+          'originalSha256', 'optimizedSha256', 'isOptimized', 'previousDocId', 'deduplicatedFromDocId',
+          'storageMode', 'chunkCount', 'version', 'isCurrent', 'notes',
+          'uploadedBy', 'uploadedByName', 'uploadedAt'
+        ])
+        && (!('documentId' in data) || isOptStr(data.documentId, 128))
+        && data.category in ['PURCHASE_ORDER', 'DELIVERY_NOTE', 'STOCK_ISSUE', 'MTC', 'SUPPLIER_VAT_INVOICE', 'OTHER', 'PO_DOCUMENT', 'OTHER_DOCUMENT']
+        && isValidId(data.projectId)
+        && isNonEmptyStr(data.projectCode, 2, 40)
+        && (!('projectName' in data) || isOptStr(data.projectName, 160))
+        && (!('poNumber' in data) || isOptStr(data.poNumber, 60))
+        && (!('dnNumber' in data) || isOptStr(data.dnNumber, 60))
+        && (!('sirNumber' in data) || isOptStr(data.sirNumber, 60))
+        && (!('itemCode' in data) || isOptStr(data.itemCode, 50))
+        && (!('itemDescription' in data) || isOptStr(data.itemDescription, 300))
+        && (!('supplierName' in data) || isOptStr(data.supplierName, 160))
+        && (!('inventoryItemId' in data) || isOptStr(data.inventoryItemId, 128))
+        && (!('recordId' in data) || isOptStr(data.recordId, 128))
+        && isNonEmptyStr(data.originalFileName, 1, 255)
+        && (!('storedFileName' in data) || isOptStr(data.storedFileName, 255))
+        && (!('storageFileId' in data) || isOptStr(data.storageFileId, 128))
+        && isNonEmptyStr(data.storagePath, 1, 500)
+        && isNonEmptyStr(data.downloadUrl, 1, 1500)
+        && isNonEmptyStr(data.fileType, 1, 160)
+        && (!('originalFileType' in data) || isOptStr(data.originalFileType, 160))
+        && data.fileSize is number && data.fileSize >= 0
+        && (!('originalFileSize' in data) || (data.originalFileSize is number && data.originalFileSize >= 0))
+        && (!('compressedFileSize' in data) || (data.compressedFileSize is number && data.compressedFileSize >= 0))
+        && (!('spaceSavedBytes' in data) || (data.spaceSavedBytes is number && data.spaceSavedBytes >= 0))
+        && (!('compressionStatus' in data) || data.compressionStatus in ['COMPRESSED', 'ALREADY_OPTIMIZED', 'PRESERVED_ORIGINAL', 'SKIPPED_SIGNED', 'SKIPPED_ENCRYPTED', 'FALLBACK_ORIGINAL'])
+        && (!('compressionPercent' in data) || (data.compressionPercent is number && data.compressionPercent >= 0 && data.compressionPercent <= 100))
+        && (!('compressionMethod' in data) || isOptStr(data.compressionMethod, 200))
+        && (!('originalSha256' in data) || isOptStr(data.originalSha256, 64))
+        && (!('optimizedSha256' in data) || isOptStr(data.optimizedSha256, 64))
+        && (!('isOptimized' in data) || data.isOptimized is bool)
+        && (!('previousDocId' in data) || isOptStr(data.previousDocId, 128))
+        && (!('deduplicatedFromDocId' in data) || isOptStr(data.deduplicatedFromDocId, 128))
+        && (!('storageMode' in data) || data.storageMode in ['STORAGE', 'FIRESTORE'])
+        && (!('chunkCount' in data) || (data.chunkCount is number && data.chunkCount >= 0 && data.chunkCount <= 100))
+        && data.version is number && data.version >= 1
+        && data.isCurrent is bool
+        && (!('notes' in data) || isOptStr(data.notes, 500))
+        && isNonEmptyStr(data.uploadedBy, 1, 128)
+        && isNonEmptyStr(data.uploadedByName, 1, 120)
+        && data.uploadedAt is timestamp;
+    }
+
+    function isValidErpDocumentChunk(data, docId) {
+      return data.keys().hasAll(['documentId', 'chunkIndex', 'data', 'byteLength', 'uploadedBy', 'uploadedAt'])
+        && data.keys().hasOnly(['documentId', 'chunkIndex', 'data', 'byteLength', 'uploadedBy', 'uploadedAt'])
+        && isValidId(data.documentId)
+        && data.documentId == docId
+        && data.chunkIndex is number && data.chunkIndex >= 0 && data.chunkIndex < 100
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 900000
+        && data.byteLength is number && data.byteLength >= 1 && data.byteLength <= 650000
+        && isNonEmptyStr(data.uploadedBy, 1, 128)
+        && data.uploadedAt is timestamp;
+    }
+
+    function isValidLoginDirectoryEntry(data) {
+      return data.keys().hasAll(['uid', 'isActive', 'hasExternalEmail', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'isActive', 'hasExternalEmail', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.isActive is bool
+        && data.hasExternalEmail is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPasswordResetRequest(data) {
+      return data.keys().hasAll(['loginId', 'loginKey', 'status', 'requestedAt'])
+        && data.keys().hasOnly(['loginId', 'loginKey', 'status', 'note', 'requestedAt', 'resolvedAt', 'resolvedBy', 'resolvedByName'])
+        && isNonEmptyStr(data.loginId, 1, 180)
+        && isValidId(data.loginKey)
+        && data.status in ['Pending', 'Resolved', 'Dismissed']
+        && (!('note' in data) || isOptStr(data.note, 300))
+        && data.requestedAt is timestamp
+        && (!('resolvedAt' in data) || data.resolvedAt is timestamp)
+        && (!('resolvedBy' in data) || isOptStr(data.resolvedBy, 128))
+        && (!('resolvedByName' in data) || isOptStr(data.resolvedByName, 120));
+    }
+
+    function isValidHexColor(val) {
+      return val is string && val.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidThemeColorMap(m) {
+      return m is map
+        && m.keys().hasOnly(['primaryColor', 'secondaryColor', 'accentColor', 'sidebarBg', 'canvasBg', 'cardBg', 'chartInColor', 'chartOutColor'])
+        && (!('primaryColor' in m) || isValidHexColor(m.primaryColor))
+        && (!('secondaryColor' in m) || isValidHexColor(m.secondaryColor))
+        && (!('accentColor' in m) || isValidHexColor(m.accentColor))
+        && (!('sidebarBg' in m) || isValidHexColor(m.sidebarBg))
+        && (!('canvasBg' in m) || isValidHexColor(m.canvasBg))
+        && (!('cardBg' in m) || isValidHexColor(m.cardBg))
+        && (!('chartInColor' in m) || isValidHexColor(m.chartInColor))
+        && (!('chartOutColor' in m) || isValidHexColor(m.chartOutColor));
+    }
+
+    function isValidAppearanceSettings(data) {
+      return data.keys().hasAll(['themeId', 'updatedBy', 'updatedByName', 'updatedAt'])
+        && data.keys().hasOnly(['themeId', 'customColors', 'updatedBy', 'updatedByName', 'updatedAt'])
+        && data.themeId in [
+          'aurora_rainbow',
+          'ocean_fusion',
+          'neon_spectrum',
+          'sunset_carnival',
+          'emerald_executive',
+          'royal_sapphire',
+          'midnight_carbon',
+          'crimson_terracotta'
+        ]
+        && (!('customColors' in data) || (
+          data.customColors is map
+          && data.customColors.keys().hasOnly([
+            'aurora_rainbow',
+            'ocean_fusion',
+            'neon_spectrum',
+            'sunset_carnival',
+            'emerald_executive',
+            'royal_sapphire',
+            'midnight_carbon',
+            'crimson_terracotta'
+          ])
+          && (!('aurora_rainbow' in data.customColors) || isValidThemeColorMap(data.customColors.aurora_rainbow))
+          && (!('ocean_fusion' in data.customColors) || isValidThemeColorMap(data.customColors.ocean_fusion))
+          && (!('neon_spectrum' in data.customColors) || isValidThemeColorMap(data.customColors.neon_spectrum))
+          && (!('sunset_carnival' in data.customColors) || isValidThemeColorMap(data.customColors.sunset_carnival))
+          && (!('emerald_executive' in data.customColors) || isValidThemeColorMap(data.customColors.emerald_executive))
+          && (!('royal_sapphire' in data.customColors) || isValidThemeColorMap(data.customColors.royal_sapphire))
+          && (!('midnight_carbon' in data.customColors) || isValidThemeColorMap(data.customColors.midnight_carbon))
+          && (!('crimson_terracotta' in data.customColors) || isValidThemeColorMap(data.customColors.crimson_terracotta))
+        ))
+        && isNonEmptyStr(data.updatedBy, 1, 128)
+        && isNonEmptyStr(data.updatedByName, 1, 120)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPoSerialCounter(data) {
+      return data.keys().hasAll(['lastIssuedSerial', 'leases', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['lastIssuedSerial', 'leases', 'updatedBy', 'updatedAt'])
+        && data.lastIssuedSerial is number && data.lastIssuedSerial >= 0
+        && data.leases is map && data.leases.size() <= 50
+        && isNonEmptyStr(data.updatedBy, 1, 128)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPoSerialRegistry(data, serialId) {
+      return data.keys().hasAll(['serialNo', 'poLineId', 'projectId', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['serialNo', 'poLineId', 'projectId', 'createdBy', 'createdAt'])
+        && data.serialNo is number && data.serialNo >= 1
+        && (serialId == (data.projectId + '_po_' + string(data.serialNo)) || serialId == ('po_' + string(data.serialNo)))
+        && isValidId(data.poLineId)
+        && isValidId(data.projectId)
+        && isNonEmptyStr(data.createdBy, 1, 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSupplier(data) {
+      return data.keys().hasAll(['supplierCode', 'supplierName', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['supplierCode', 'supplierName', 'contactPerson', 'phone', 'email', 'status', 'address', 'notes', 'createdBy', 'createdAt', 'updatedAt'])
+        && isNonEmptyStr(data.supplierCode, 1, 40)
+        && isNonEmptyStr(data.supplierName, 1, 160)
+        && (!('contactPerson' in data) || isOptStr(data.contactPerson, 120))
+        && (!('phone' in data) || isOptStr(data.phone, 40))
+        && (!('email' in data) || isOptStr(data.email, 180))
+        && data.status in ['Active', 'Inactive']
+        && (!('address' in data) || isOptStr(data.address, 300))
+        && (!('notes' in data) || isOptStr(data.notes, 500))
+        && isNonEmptyStr(data.createdBy, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTION RULES
+    // =========================================================================
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
+      allow list: if isVerifiedUser() && isAdmin();
+
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && (
+          (
+            isSuperAdmin()
+            && incoming().uid is string
+            && incoming().email is string
+            && incoming().displayName is string
+            && incoming().role in ['SUPER_ADMIN', 'ADMIN', 'STORE_MANAGER', 'VIEWER']
+            && incoming().isActive is bool
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isValidUserProfile(incoming())
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && (
+              isAdmin() || (
+                isOwner(userId)
+                && incoming().uid == request.auth.uid
+                && incoming().email.lower() == request.auth.token.email.lower()
+                && (
+                  (hasMatchingInvite()
+                    && incoming().role == getInviteData().role
+                    && incoming().isActive == getInviteData().isActive
+                    && incoming().permissions == getInviteData().permissions
+                    && incoming().assignedProjects == getInviteData().assignedProjects)
+                  || (!hasMatchingInvite() && incoming().role == 'VIEWER' && incoming().isActive == true)
+                )
+              )
+            )
+          )
+        );
+
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && (
+          (
+            isSuperAdmin()
+            && incoming().uid is string
+            && incoming().email is string
+            && incoming().displayName is string
+            && incoming().role in ['SUPER_ADMIN', 'ADMIN', 'STORE_MANAGER', 'VIEWER']
+            && incoming().isActive is bool
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isValidUserProfile(incoming())
+            && incoming().uid == existing().uid
+            && incoming().email == existing().email
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && (
+              (isAdmin() && existing().role != 'SUPER_ADMIN' && incoming().role != 'SUPER_ADMIN')
+              || (
+                isOwner(userId)
+                && incoming().role == existing().role
+                && incoming().isActive == existing().isActive
+                && incoming().permissions == existing().permissions
+                && incoming().assignedProjects == existing().assignedProjects
+                && (!('modulePermissions' in existing()) || incoming().modulePermissions == existing().modulePermissions)
+                && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'preferredProjectId', 'mustChangePassword', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(userId) && isSuperAdmin() && userId != request.auth.uid;
+    }
+
+    match /userInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && isVerifiedUser() && (isAdmin() || inviteId == safeEmailId(request.auth.token.email));
+      allow list: if isVerifiedUser() && isAdmin();
+
+      allow create: if isValidId(inviteId)
+        && (
+          (
+            isSuperAdmin()
+            && isNonEmptyStr(incoming().email, 3, 180)
+            && isNonEmptyStr(incoming().displayName, 1, 120)
+            && incoming().role in ['SUPER_ADMIN', 'ADMIN', 'STORE_MANAGER', 'VIEWER']
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isAdmin()
+            && isValidUserInvite(incoming())
+            && incoming().invitedBy == request.auth.uid
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+          )
+        );
+
+      allow update: if isValidId(inviteId)
+        && (
+          (
+            isSuperAdmin()
+            && isNonEmptyStr(incoming().email, 3, 180)
+            && incoming().role in ['SUPER_ADMIN', 'ADMIN', 'STORE_MANAGER', 'VIEWER']
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isAdmin()
+            && isValidUserInvite(incoming())
+            && incoming().updatedAt == request.time
+            && incoming().createdAt == existing().createdAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['username', 'displayName', 'role', 'isActive', 'permissions', 'modulePermissions', 'assignedProjects', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(inviteId) && isVerifiedUser() && (isAdmin() || inviteId == safeEmailId(request.auth.token.email));
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && hasProjectAccess(projectId);
+      allow list: if hasGlobalProjectAccess();
+
+      allow create: if isValidId(projectId)
+        && isAdmin()
+        && isValidProject(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(projectId)
+        && (
+          (
+            isSuperAdmin()
+            && isNonEmptyStr(incoming().projectCode, 2, 40)
+            && isNonEmptyStr(incoming().projectName, 2, 160)
+            && incoming().status in ['Active', 'Inactive', 'On Hold', 'Completed']
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isAdmin()
+            && isValidProject(incoming())
+            && incoming().createdBy == existing().createdBy
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['projectCode', 'projectName', 'location', 'clientName', 'projectManager', 'status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(projectId) && isSuperAdmin();
+    }
+
+    match /suppliers/{supplierId} {
+      allow get: if isValidId(supplierId) && isActiveUser();
+      allow list: if isActiveUser();
+
+      allow create: if isValidId(supplierId)
+        && (
+          (
+            isSuperAdmin()
+            && isNonEmptyStr(incoming().supplierCode, 1, 40)
+            && isNonEmptyStr(incoming().supplierName, 1, 160)
+            && incoming().status in ['Active', 'Inactive']
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isAdmin()
+            && isValidSupplier(incoming())
+            && incoming().createdBy == request.auth.uid
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+          )
+        );
+
+      allow update: if isValidId(supplierId)
+        && (
+          (
+            isSuperAdmin()
+            && isNonEmptyStr(incoming().supplierCode, 1, 40)
+            && isNonEmptyStr(incoming().supplierName, 1, 160)
+            && incoming().status in ['Active', 'Inactive']
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isAdmin()
+            && isValidSupplier(incoming())
+            && incoming().createdBy == existing().createdBy
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['supplierCode', 'supplierName', 'contactPerson', 'phone', 'email', 'status', 'address', 'notes', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(supplierId) && isAdmin();
+    }
+
+    match /stockItems/{itemId} {
+      allow get: if isValidId(itemId) && isActiveUser();
+      allow list: if isActiveUser();
+
+      allow create: if isValidId(itemId)
+        && (
+          (
+            isSuperAdmin()
+            && isNonEmptyStr(incoming().itemCode, 2, 50)
+            && isNonEmptyStr(incoming().itemDescription, 2, 300)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isOperator()
+            && isValidStockItem(incoming())
+            && incoming().createdBy == request.auth.uid
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && (!('projectId' in incoming()) || incoming().projectId == '' || hasProjectAccess(incoming().projectId))
+          )
+        );
+
+      allow update: if isValidId(itemId)
+        && (
+          (
+            isSuperAdmin()
+            && isNonEmptyStr(incoming().itemCode, 2, 50)
+            && isNonEmptyStr(incoming().itemDescription, 2, 300)
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isAdmin()
+            && isValidStockItem(incoming())
+            && incoming().createdBy == existing().createdBy
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['itemCode', 'itemDescription', 'department', 'manufacturer', 'relevantSystem', 'uom', 'defaultReorderLevel', 'projectId', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    match /purchaseOrders/{poLineId} {
+      allow get: if isValidId(poLineId) && (isSuperAdmin() || hasProjectAccess(existing().projectId));
+      allow list: if isSuperAdmin() || hasProjectAccess(existing().projectId);
+
+      allow create: if isValidId(poLineId)
+        && (
+          (
+            isSuperAdmin()
+            && isValidId(incoming().projectId)
+            && isNonEmptyStr(incoming().projectCode, 2, 40)
+            && isNonEmptyStr(incoming().itemCode, 2, 50)
+            && isNonEmptyStr(incoming().poNumber, 1, 60)
+            && incoming().poOrderQty is number && incoming().poOrderQty > 0
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isOperator()
+            && isValidPurchaseOrderLine(incoming())
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && incoming().createdBy == request.auth.uid
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+          )
+        );
+
+      allow update: if isValidId(poLineId)
+        && (
+          (
+            isSuperAdmin()
+            && isValidId(incoming().projectId)
+            && isNonEmptyStr(incoming().projectCode, 2, 40)
+            && isNonEmptyStr(incoming().itemCode, 2, 50)
+            && isNonEmptyStr(incoming().poNumber, 1, 60)
+            && incoming().poOrderQty is number && incoming().poOrderQty > 0
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isOperator()
+            && isValidPurchaseOrderLine(incoming())
+            && hasProjectAccess(existing().projectId)
+            && hasProjectAccess(incoming().projectId)
+            && incoming().createdBy == existing().createdBy
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && (
+              isAdmin()
+              || incoming().diff(existing()).affectedKeys().hasOnly(['totalReceivedQty', 'remainingPoQty', 'poStatus', 'lastDnNumber', 'lastReceivedDate', 'expiryDate', 'remarks', 'updatedAt'])
+            )
+          )
+        );
+
+      allow delete: if isValidId(poLineId) && (isSuperAdmin() || (isAdmin() && hasProjectAccess(existing().projectId)));
+    }
+
+    match /stockReceipts/{receiptId} {
+      allow get: if isValidId(receiptId) && (isSuperAdmin() || hasProjectAccess(existing().projectId));
+      allow list: if isSuperAdmin() || hasProjectAccess(existing().projectId);
+
+      allow create: if isValidId(receiptId)
+        && (
+          (
+            isSuperAdmin()
+            && isValidId(incoming().projectId)
+            && isNonEmptyStr(incoming().poNumber, 1, 60)
+            && isNonEmptyStr(incoming().dnNumber, 1, 60)
+            && incoming().stockInQty is number && incoming().stockInQty > 0
+            && incoming().createdAt == request.time
+          )
+          || (
+            isOperator()
+            && isValidStockReceipt(incoming())
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && incoming().receivedBy == request.auth.uid
+            && incoming().createdAt == request.time
+          )
+        );
+
+      allow update: if isValidId(receiptId)
+        && (
+          (
+            isSuperAdmin()
+            && isValidId(incoming().projectId)
+            && isNonEmptyStr(incoming().poNumber, 1, 60)
+            && isNonEmptyStr(incoming().dnNumber, 1, 60)
+            && incoming().stockInQty is number && incoming().stockInQty > 0
+          )
+          || (
+            isAdmin()
+            && isValidStockReceipt(incoming())
+            && hasProjectAccess(existing().projectId)
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && incoming().poLineId == existing().poLineId
+            && incoming().createdAt == existing().createdAt
+          )
+        );
+
+      allow delete: if isValidId(receiptId) && (isSuperAdmin() || (isAdmin() && hasProjectAccess(existing().projectId)));
+    }
+
+    match /stockIssues/{issueId} {
+      allow get: if isValidId(issueId) && (isSuperAdmin() || hasProjectAccess(existing().projectId));
+      allow list: if isSuperAdmin() || hasProjectAccess(existing().projectId);
+
+      allow create: if isValidId(issueId)
+        && (
+          (
+            isSuperAdmin()
+            && isValidId(incoming().projectId)
+            && isNonEmptyStr(incoming().sirNo, 1, 60)
+            && incoming().stockOutQty is number && incoming().stockOutQty > 0
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isOperator()
+            && isValidStockIssue(incoming())
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && incoming().issuedBy == request.auth.uid
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+          )
+        );
+
+      allow update: if isValidId(issueId)
+        && (
+          (
+            isSuperAdmin()
+            && isValidId(incoming().projectId)
+            && isNonEmptyStr(incoming().sirNo, 1, 60)
+            && incoming().stockOutQty is number && incoming().stockOutQty > 0
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isAdmin()
+            && isValidStockIssue(incoming())
+            && hasProjectAccess(existing().projectId)
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && incoming().issuedBy == existing().issuedBy
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          )
+        );
+
+      allow delete: if isValidId(issueId) && (isSuperAdmin() || (isAdmin() && hasProjectAccess(existing().projectId)));
+    }
+
+    match /stockReturns/{returnId} {
+      allow get: if isValidId(returnId) && (isSuperAdmin() || hasProjectAccess(existing().projectId));
+      allow list: if isSuperAdmin() || hasProjectAccess(existing().projectId);
+
+      allow create: if isValidId(returnId)
+        && (
+          (
+            isSuperAdmin()
+            && isValidId(incoming().projectId)
+            && incoming().returnQty is number && incoming().returnQty > 0
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isOperator()
+            && isValidStockReturn(incoming())
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && incoming().createdBy == request.auth.uid
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+          )
+        );
+
+      allow update: if isValidId(returnId)
+        && (
+          (
+            isSuperAdmin()
+            && isValidId(incoming().projectId)
+            && incoming().returnQty is number && incoming().returnQty > 0
+            && incoming().approvalStatus in ['Pending Approval', 'Accepted', 'Rejected']
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isAdmin()
+            && isValidStockReturn(incoming())
+            && hasProjectAccess(existing().projectId)
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && incoming().issueId == existing().issueId
+            && incoming().createdBy == existing().createdBy
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+          )
+        );
+
+      allow delete: if isValidId(returnId) && (isSuperAdmin() || (isAdmin() && hasProjectAccess(existing().projectId)));
+    }
+
+    match /inventoryBalances/{balanceId} {
+      allow get: if isValidId(balanceId) && (isSuperAdmin() || hasProjectAccess(existing().projectId));
+      allow list: if isSuperAdmin() || hasProjectAccess(existing().projectId);
+
+      allow create: if isValidId(balanceId)
+        && (
+          (
+            isSuperAdmin()
+            && isValidId(incoming().projectId)
+            && isNonEmptyStr(incoming().itemCode, 2, 50)
+            && incoming().balanceQty is number && incoming().balanceQty >= 0
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isOperator()
+            && isValidInventoryBalance(incoming())
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && incoming().updatedAt == request.time
+          )
+        );
+
+      allow update: if isValidId(balanceId)
+        && (
+          (
+            isSuperAdmin()
+            && isValidId(incoming().projectId)
+            && isNonEmptyStr(incoming().itemCode, 2, 50)
+            && incoming().balanceQty is number && incoming().balanceQty >= 0
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isOperator()
+            && isValidInventoryBalance(incoming())
+            && hasProjectAccess(existing().projectId)
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && incoming().updatedAt == request.time
+            && (
+              isAdmin()
+              || (
+                incoming().projectId == existing().projectId
+                && incoming().diff(existing()).affectedKeys().hasOnly(['stockInTotalQty', 'grossStockOutQty', 'acceptedReturnQty', 'netStockOutQty', 'balanceQty', 'inventoryValue', 'expiryDate', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(balanceId) && (isSuperAdmin() || (isAdmin() && hasProjectAccess(existing().projectId)));
+    }
+
+    match /reorderSettings/{reorderId} {
+      allow get: if isValidId(reorderId) && (isSuperAdmin() || hasProjectAccess(existing().projectId));
+      allow list: if isSuperAdmin() || hasProjectAccess(existing().projectId);
+
+      allow create: if isValidId(reorderId)
+        && (
+          (
+            isSuperAdmin()
+            && isValidId(incoming().projectId)
+            && isNonEmptyStr(incoming().itemCode, 2, 50)
+            && incoming().reorderLevel is number && incoming().reorderLevel >= 0
+            && incoming().updatedAt == request.time
+          )
+          || (
+            isAdmin()
+            && isValidReorderSetting(incoming())
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && incoming().updatedBy == request.auth.uid
+            && incoming().updatedAt == request.time
+          )
+        );
+
+      allow update: if isValidId(reorderId)
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isSuperAdmin()
+            && isValidId(incoming().projectId)
+            && isNonEmptyStr(incoming().itemCode, 2, 50)
+            && incoming().reorderLevel is number && incoming().reorderLevel >= 0
+          )
+          || (
+            isAdmin()
+            && incoming().updatedBy == request.auth.uid
+            && isValidReorderSetting(incoming())
+            && hasProjectAccess(existing().projectId)
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['projectId', 'projectCode', 'reorderLevel', 'itemDescription', 'updatedBy', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(reorderId) && (isSuperAdmin() || (isAdmin() && hasProjectAccess(existing().projectId)));
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (
+        isAdmin()
+        || (isActiveUser() && 'projectId' in existing() && hasProjectAccess(existing().projectId))
+      );
+      allow list: if isAdmin()
+        || (isActiveUser() && 'projectId' in existing() && hasProjectAccess(existing().projectId));
+
+      allow create: if isValidId(logId)
+        && isActiveUser()
+        && isValidAuditLog(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().timestamp == request.time
+        && (!('projectId' in incoming()) || incoming().projectId == '' || incoming().projectId == 'ALL' || hasProjectAccess(incoming().projectId));
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /systemSettings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'appearance' || isActiveUser());
+      allow list: if isActiveUser();
+
+      allow create: if isValidId(settingId)
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || (
+            settingId != 'appearance'
+            && settingId != 'migrations'
+            && isAdmin()
+            && incoming().updatedBy == request.auth.uid
+            && isValidSystemSettings(incoming())
+          )
+        );
+
+      allow update: if isValidId(settingId)
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || (
+            settingId != 'appearance'
+            && settingId != 'migrations'
+            && isAdmin()
+            && incoming().updatedBy == request.auth.uid
+            && isValidSystemSettings(incoming())
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    match /counters/{counterId} {
+      allow get: if isValidId(counterId) && isActiveUser();
+      allow list: if isSuperAdmin();
+
+      allow create: if isValidId(counterId)
+        && (
+          (isSuperAdmin() && incoming().updatedAt == request.time)
+          || (
+            (counterId == 'poSerial' || counterId.matches('^poSerial_[a-zA-Z0-9_\\-]+$'))
+            && isOperator()
+            && isValidPoSerialCounter(incoming())
+            && incoming().updatedBy == request.auth.uid
+            && incoming().updatedAt == request.time
+          )
+        );
+
+      allow update: if isValidId(counterId)
+        && (
+          (isSuperAdmin() && incoming().updatedAt == request.time)
+          || (
+            (counterId == 'poSerial' || counterId.matches('^poSerial_[a-zA-Z0-9_\\-]+$'))
+            && isOperator()
+            && isValidPoSerialCounter(incoming())
+            && incoming().updatedBy == request.auth.uid
+            && incoming().updatedAt == request.time
+          )
+        );
+
+      allow delete: if isValidId(counterId) && isSuperAdmin();
+    }
+
+    match /poSerialRegistry/{serialId} {
+      allow get: if isValidId(serialId) && isActiveUser();
+      allow list: if isSuperAdmin();
+
+      allow create: if isValidId(serialId)
+        && (
+          (
+            isSuperAdmin()
+            && incoming().serialNo is number && incoming().serialNo >= 1
+            && isValidId(incoming().projectId)
+            && incoming().createdAt == request.time
+          )
+          || (
+            isOperator()
+            && isValidPoSerialRegistry(incoming(), serialId)
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && existsAfter(/databases/$(database)/documents/purchaseOrders/$(incoming().poLineId))
+            && incoming().createdBy == request.auth.uid
+            && incoming().createdAt == request.time
+          )
+        );
+
+      allow update: if isValidId(serialId)
+        && (
+          (
+            isSuperAdmin()
+            && incoming().serialNo is number && incoming().serialNo >= 1
+            && isValidId(incoming().projectId)
+            && incoming().createdAt == request.time
+          )
+          || (
+            isOperator()
+            && isValidPoSerialRegistry(incoming(), serialId)
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && existsAfter(/databases/$(database)/documents/purchaseOrders/$(incoming().poLineId))
+            && (
+              !exists(/databases/$(database)/documents/purchaseOrders/$(existing().poLineId))
+              || get(/databases/$(database)/documents/purchaseOrders/$(existing().poLineId)).data.serialNo != existing().serialNo
+              || (
+                isAdmin()
+                && existsAfter(/databases/$(database)/documents/purchaseOrders/$(existing().poLineId))
+                && getAfter(/databases/$(database)/documents/purchaseOrders/$(existing().poLineId)).data.serialNo != existing().serialNo
+              )
+            )
+            && incoming().createdBy == request.auth.uid
+            && incoming().createdAt == request.time
+          )
+        );
+
+      allow delete: if isValidId(serialId)
+        && (
+          isSuperAdmin()
+          || (
+            isAdmin()
+            && hasProjectAccess(existing().projectId)
+            && (
+              !existsAfter(/databases/$(database)/documents/purchaseOrders/$(existing().poLineId))
+              || getAfter(/databases/$(database)/documents/purchaseOrders/$(existing().poLineId)).data.serialNo != existing().serialNo
+            )
+          )
+        );
+    }
+
+    match /projectSettings/{projectId} {
+      allow get: if isValidId(projectId) && (isSuperAdmin() || hasProjectAccess(projectId));
+      allow list: if isSuperAdmin() || hasProjectAccess(existing().projectId);
+
+      allow create: if isValidId(projectId)
+        && incoming().projectId == projectId
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || (
+            isAdmin()
+            && isValidProjectSetting(incoming())
+            && exists(/databases/$(database)/documents/projects/$(projectId))
+            && incoming().updatedBy == request.auth.uid
+          )
+        );
+
+      allow update: if isValidId(projectId)
+        && incoming().projectId == projectId
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isSuperAdmin()
+            && isNonEmptyStr(incoming().projectCode, 2, 40)
+            && incoming().defaultVatPercent is number && incoming().defaultVatPercent >= 0 && incoming().defaultVatPercent <= 100
+          )
+          || (
+            isAdmin()
+            && isValidProjectSetting(incoming())
+            && incoming().updatedBy == request.auth.uid
+            && incoming().projectId == existing().projectId
+          )
+        );
+
+      allow delete: if isValidId(projectId) && isSuperAdmin();
+    }
+
+    match /documents/{docId} {
+      allow get: if isValidId(docId) && (isSuperAdmin() || hasProjectAccess(existing().projectId));
+      allow list: if isSuperAdmin() || hasProjectAccess(existing().projectId);
+
+      allow create: if isValidId(docId)
+        && (
+          (
+            isSuperAdmin()
+            && isNonEmptyStr(incoming().projectId, 1, 128)
+            && isNonEmptyStr(incoming().originalFileName, 1, 255)
+            && incoming().uploadedAt == request.time
+          )
+          || (
+            isOperator()
+            && isValidErpDocument(incoming())
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && incoming().uploadedBy == request.auth.uid
+            && incoming().uploadedAt == request.time
+          )
+        );
+
+      allow update: if isValidId(docId)
+        && (
+          (
+            isSuperAdmin()
+            && isNonEmptyStr(incoming().projectId, 1, 128)
+            && isNonEmptyStr(incoming().originalFileName, 1, 255)
+          )
+          || (
+            isAdmin()
+            && isValidErpDocument(incoming())
+            && hasProjectAccess(existing().projectId)
+            && hasProjectAccess(incoming().projectId)
+            && exists(/databases/$(database)/documents/projects/$(incoming().projectId))
+            && incoming().uploadedBy == existing().uploadedBy
+            && incoming().uploadedAt == existing().uploadedAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['projectId', 'projectCode', 'projectName', 'category', 'poNumber', 'dnNumber', 'sirNumber', 'itemCode', 'itemDescription', 'supplierName', 'isCurrent', 'notes', 'storagePath', 'downloadUrl', 'storageFileId', 'deduplicatedFromDocId', 'chunkCount'])
+          )
+          || (
+            isOperator()
+            && isValidErpDocument(incoming())
+            && hasProjectAccess(existing().projectId)
+            && incoming().projectId == existing().projectId
+            && existing().uploadedBy == request.auth.uid
+            && incoming().uploadedBy == request.auth.uid
+            && incoming().uploadedAt == existing().uploadedAt
+            && existing().chunkCount == 0
+            && existing().isCurrent == false
+            && incoming().diff(existing()).affectedKeys().hasOnly(['isCurrent', 'chunkCount'])
+          )
+        );
+
+      allow delete: if isValidId(docId)
+        && (
+          isSuperAdmin()
+          || (isAdmin() && hasProjectAccess(existing().projectId))
+          || (
+            isOperator()
+            && hasProjectAccess(existing().projectId)
+            && existing().uploadedBy == request.auth.uid
+            && existing().chunkCount == 0
+            && existing().isCurrent == false
+          )
+        );
+
+      match /chunks/{chunkId} {
+        allow get: if isValidId(docId)
+          && isValidId(chunkId)
+          && (
+            isSuperAdmin()
+            || (exists(docHeaderPath(docId)) && hasProjectAccess(get(docHeaderPath(docId)).data.projectId))
+          );
+        allow list: if isValidId(docId)
+          && (
+            isSuperAdmin()
+            || (exists(docHeaderPath(docId)) && hasProjectAccess(get(docHeaderPath(docId)).data.projectId))
+          );
+
+        allow create: if isValidId(docId)
+          && isValidId(chunkId)
+          && (
+            (
+              isSuperAdmin()
+              && incoming().documentId == docId
+              && incoming().data is string && incoming().data.size() >= 1 && incoming().data.size() <= 900000
+              && incoming().uploadedAt == request.time
+            )
+            || (
+              isOperator()
+              && isValidErpDocumentChunk(incoming(), docId)
+              && incoming().uploadedBy == request.auth.uid
+              && incoming().uploadedAt == request.time
+              && (
+                (exists(docHeaderPath(docId)) && hasProjectAccess(get(docHeaderPath(docId)).data.projectId))
+                || (existsAfter(docHeaderPath(docId)) && hasProjectAccess(getAfter(docHeaderPath(docId)).data.projectId))
+              )
+            )
+          );
+
+        allow update: if isValidId(docId)
+          && isValidId(chunkId)
+          && isSuperAdmin()
+          && incoming().documentId == docId;
+        allow delete: if isValidId(docId)
+          && isValidId(chunkId)
+          && (
+            isSuperAdmin()
+            || (
+              exists(docHeaderPath(docId))
+              && hasProjectAccess(get(docHeaderPath(docId)).data.projectId)
+              && (isAdmin() || (isOperator() && existing().uploadedBy == request.auth.uid))
+            )
+          );
+      }
+    }
+
+    match /loginDirectory/{loginKey} {
+      allow get: if isValidId(loginKey);
+      allow list: if isAdmin();
+
+      allow create, update: if isValidId(loginKey)
+        && isValidLoginDirectoryEntry(incoming())
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (isVerifiedUser() && incoming().uid == request.auth.uid));
+
+      allow delete: if isValidId(loginKey) && isAdmin();
+    }
+
+    match /passwordResetRequests/{requestId} {
+      allow get, list: if isSuperAdmin();
+
+      allow create: if isValidId(requestId)
+        && isValidPasswordResetRequest(incoming())
+        && incoming().status == 'Pending'
+        && incoming().requestedAt == request.time
+        && !('resolvedAt' in incoming())
+        && !('resolvedBy' in incoming())
+        && !('resolvedByName' in incoming())
+        && exists(/databases/$(database)/documents/loginDirectory/$(incoming().loginKey))
+        && get(/databases/$(database)/documents/loginDirectory/$(incoming().loginKey)).data.isActive == true;
+
+      allow update: if isValidId(requestId)
+        && isSuperAdmin()
+        && incoming().status in ['Pending', 'Resolved', 'Dismissed'];
+
+      allow delete: if isValidId(requestId) && isSuperAdmin();
+    }
+  }
+}

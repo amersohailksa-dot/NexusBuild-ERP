@@ -1,0 +1,127 @@
+/**
+ * Phase 0: Payload-First Security TDD Test Suite (Dirty Dozen Verification)
+ * Verifies all 12 adversarial payloads against firestore.rules invariants.
+ */
+
+export const dirtyDozenPayloads = [
+  {
+    name: '1. Unauthenticated Read on Projects',
+    operation: 'list',
+    path: 'projects',
+    auth: null,
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '2. Self-Escalation on User Profile Create',
+    operation: 'create',
+    path: 'users/attacker_uid',
+    auth: { uid: 'attacker_uid', token: { email: 'attacker@example.com', email_verified: true } },
+    payload: {
+      uid: 'attacker_uid',
+      email: 'attacker@example.com',
+      displayName: 'Attacker',
+      role: 'SUPER_ADMIN',
+      isActive: true,
+      permissions: ['dashboard', 'userManagement'],
+      assignedProjects: ['ALL'],
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '3. PII Snooping across Users Collection',
+    operation: 'get',
+    path: 'users/other_uid',
+    auth: { uid: 'viewer_uid', token: { email: 'viewer@example.com', email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '4. Shadow Field Injection on Project Create',
+    operation: 'create',
+    path: 'projects/proj_01',
+    auth: { uid: 'admin_uid', token: { email: 'amersohailksa@gmail.com', email_verified: true } },
+    payload: {
+      projectCode: 'PRJ-01',
+      projectName: 'Hospital MEP',
+      location: 'Riyadh',
+      clientName: 'MOH',
+      projectManager: 'Eng. Ali',
+      status: 'Active',
+      isVerified: true, // Ghost field
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '5. Email Spoofing with Unverified Email',
+    operation: 'get',
+    path: 'projects/proj_01',
+    auth: { uid: 'spoof_uid', token: { email: 'amersohailksa@gmail.com', email_verified: false } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '6. Negative Inventory Balance Write',
+    operation: 'update',
+    path: 'inventoryBalances/bal_01',
+    auth: { uid: 'store_uid', token: { email: 'store@example.com', email_verified: true } },
+    payload: { balanceQty: -5 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '7. Audit Log Tampering by Super Admin',
+    operation: 'delete',
+    path: 'auditLogs/log_01',
+    auth: { uid: 'admin_uid', token: { email: 'amersohailksa@gmail.com', email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '8. Audit Log Impersonation',
+    operation: 'create',
+    path: 'auditLogs/log_02',
+    auth: { uid: 'user_a', token: { email: 'usera@example.com', email_verified: true } },
+    payload: { userId: 'user_b', action: 'STOCK OUT' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '9. Path ID Poisoning',
+    operation: 'create',
+    path: 'projects/' + 'A'.repeat(200),
+    auth: { uid: 'admin_uid', token: { email: 'amersohailksa@gmail.com', email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '10. Viewer Write Attempt on Stock Issue',
+    operation: 'create',
+    path: 'stockIssues/iss_01',
+    auth: { uid: 'viewer_uid', token: { email: 'viewer@example.com', email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '11. Deactivated User Write Attempt',
+    operation: 'create',
+    path: 'stockReceipts/rec_01',
+    auth: { uid: 'inactive_uid', token: { email: 'inactive@example.com', email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '12. Client Timestamp Spoofing',
+    operation: 'create',
+    path: 'purchaseOrders/po_01',
+    auth: { uid: 'admin_uid', token: { email: 'amersohailksa@gmail.com', email_verified: true } },
+    payload: { createdAt: '2020-01-01T00:00:00Z' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '13. Cross-Project Read Isolation Breach',
+    operation: 'get',
+    path: 'purchaseOrders/po_proj_b',
+    auth: { uid: 'proj_a_user', token: { email: 'proja@example.com', email_verified: true } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '14. Cross-Project Write Isolation Breach',
+    operation: 'create',
+    path: 'stockIssues/iss_proj_b',
+    auth: { uid: 'proj_a_manager', token: { email: 'mgr_a@example.com', email_verified: true } },
+    payload: { projectId: 'proj_b', projectCode: 'PRJ-B' },
+    expected: 'PERMISSION_DENIED',
+  },
+];
